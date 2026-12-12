@@ -1,0 +1,28 @@
+#!/bin/bash
+# First boot: install Docker, then run the newest released image if there is one.
+set -euo pipefail
+exec > >(tee /var/log/bootstrap.log) 2>&1
+export HOME=/root
+
+dnf install -y docker
+systemctl enable --now docker
+
+mkdir -p /etc/app /opt/app
+cat > /etc/app/deploy.env <<'ENV'
+AWS_REGION=${region}
+APP_ENV=${environment}
+LOG_LEVEL=${log_level}
+LOG_GROUP=${log_group}
+ENV
+echo '${deploy_script}' | base64 -d > /opt/app/deploy.sh
+
+# Release tags look like 1.0.42. None exist before the first pipeline run.
+tag=$(aws ecr describe-images --region ${region} --repository-name ${repository} \
+  --query 'reverse(sort_by(imageDetails,&imagePushedAt))[].imageTags[]' --output text |
+  tr '\t' '\n' | grep -m1 -E '^[0-9]+\.' || true)
+
+if [[ -n $tag ]]; then
+  bash /opt/app/deploy.sh "${registry}/${repository}:$tag" "$tag"
+else
+  echo "No image yet: the first pipeline run will deploy it."
+fi

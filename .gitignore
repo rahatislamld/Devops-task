@@ -5,3 +5,5 @@ coverage.xml
 .env
 *.tfstate*
 .terraform/
+*.tfplan
+terraform/terraform.tfvars
